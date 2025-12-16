@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title><%= title %></title>
+
+<!-- Bootstrap -->
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+<style>
+body { 
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  min-height: 100vh;
+  padding: 40px 0;
+}
+.card { 
+  border-radius: 14px; 
+  margin-bottom: 30px; 
+  box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+}
+h1 {
+  color: white;
+  text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1 class="text-center mb-5"><%= title %></h1>
+  
+  <div class="row">
+    <div class="col-md-6">
+      <div class="card p-4">
+        <h3>Данные по воздуху (AQI)</h3>
+        <p>Индекс качества воздуха собран из базы данных через ORM-модель <code>AirData</code></p>
+        <a href="/api/air" class="btn btn-primary" target="_blank">Посмотреть API данные</a>
+      </div>
+    </div>
+    
+    <div class="col-md-6">
+      <div class="card p-4">
+        <h3>Данные по CO₂</h3>
+        <p>Выбросы углекислого газа загружены через ORM-модель <code>CO2Data</code></p>
+        <a href="/api/co2" class="btn btn-danger" target="_blank">Посмотреть API данные</a>
+      </div>
+    </div>
+    
+    <div class="col-md-6">
+      <div class="card p-4">
+        <h3>Лесной покров</h3>
+        <p>Процент лесного покрова по странам через модель <code>ForestData</code></p>
+        <a href="/api/forest" class="btn btn-success" target="_blank">Посмотреть API данные</a>
+      </div>
+    </div>
+    
+    <div class="col-md-6">
+      <div class="card p-4">
+        <h3>Площадь стран</h3>
+        <p>Площадь территорий в квадратных километрах из модели <code>AreaData</code></p>
+        <a href="/api/area" class="btn btn-warning" target="_blank">Посмотреть API данные</a>
+      </div>
+    </div>
+    
+    <div class="col-md-12">
+      <div class="card p-4">
+        <h3>Индекс экологической эффективности (EPI)</h3>
+        <p>Environmental Performance Index через ORM-модель <code>EPIData</code></p>
+        <a href="/api/epi" class="btn btn-info" target="_blank">Посмотреть API данные</a>
+      </div>
+    </div>
+  </div>
+  
+  <div class="text-center mt-4">
+    <a href="/" class="btn btn-light btn-lg">← Вернуться к визуализации</a>
+  </div>
+</div>
+
+</body>
+</html>

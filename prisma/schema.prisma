@@ -1,0 +1,159 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Country {
+  id           Int           @id @default(autoincrement())
+  name         String        @unique
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  airData      AirData[]
+  areaData     AreaData[]
+  co2Data      CO2Data[]
+  epiData      EPIData[]
+  forestData   ForestData[]
+  measurements Measurement[]
+}
+
+model Source {
+  id           Int           @id @default(autoincrement())
+  name         String
+  url          String?
+  fileName     String?
+  fileType     String?
+  fetchedAt    DateTime      @default(now())
+  rawContent   String?
+  createdAt    DateTime      @default(now())
+  airData      AirData[]
+  areaData     AreaData[]
+  co2Data      CO2Data[]
+  epiData      EPIData[]
+  forestData   ForestData[]
+  measurements Measurement[]
+  rawRows      RawRow[]
+}
+
+model RawRow {
+  id        Int      @id @default(autoincrement())
+  sourceId  Int
+  dataset   String
+  rowIndex  Int
+  rawJson   Json
+  createdAt DateTime @default(now())
+  source    Source   @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+}
+
+model Measurement {
+  id         Int      @id @default(autoincrement())
+  countryId  Int
+  metric     Metric
+  year       Int?
+  numeric    Decimal?
+  rawValue   String?
+  unit       String?
+  meta       Json?
+  sourceId   Int?
+  recordedAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+  country    Country  @relation(fields: [countryId], references: [id], onDelete: Cascade)
+  source     Source?  @relation(fields: [sourceId], references: [id])
+
+  @@index([countryId, metric, year])
+}
+
+model AirData {
+  id         Int      @id @default(autoincrement())
+  countryId  Int
+  year       Int
+  value      Decimal?
+  rawValue   String?
+  sourceId   Int?
+  recordedAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+  country    Country  @relation(fields: [countryId], references: [id], onDelete: Cascade)
+  source     Source?  @relation(fields: [sourceId], references: [id])
+
+  @@index([countryId, year])
+}
+
+model AreaData {
+  id           Int      @id @default(autoincrement())
+  countryId    Int
+  rank         Int?
+  sq_km        Decimal?
+  date_of_info String?
+  rawRow       Json?
+  sourceId     Int?
+  recordedAt   DateTime @default(now())
+  createdAt    DateTime @default(now())
+  country      Country  @relation(fields: [countryId], references: [id], onDelete: Cascade)
+  source       Source?  @relation(fields: [sourceId], references: [id])
+
+  @@index([countryId])
+}
+
+model CO2Data {
+  id                 Int      @id @default(autoincrement())
+  countryId          Int
+  year               Int
+  co2_emissions_tons Decimal?
+  one_year_change    String?
+  population         Decimal?
+  per_capita         Decimal?
+  share_of_world     String?
+  rawRow             Json?
+  sourceId           Int?
+  recordedAt         DateTime @default(now())
+  createdAt          DateTime @default(now())
+  country            Country  @relation(fields: [countryId], references: [id], onDelete: Cascade)
+  source             Source?  @relation(fields: [sourceId], references: [id])
+}
+
+model EPIData {
+  id              Int      @id @default(autoincrement())
+  countryId       Int
+  rank            Int?
+  epi_score       Decimal?
+  ten_year_change String?
+  rawRow          Json?
+  sourceId        Int?
+  country         Country  @relation(fields: [countryId], references: [id], onDelete: Cascade)
+  source          Source?  @relation(fields: [sourceId], references: [id])
+}
+
+model ForestData {
+  id                  Int      @id @default(autoincrement())
+  countryId           Int
+  forest_area_percent Decimal?
+  global_rank         Int?
+  available_data      String?
+  rawRow              Json?
+  sourceId            Int?
+  recordedAt          DateTime @default(now())
+  createdAt           DateTime @default(now())
+  country             Country  @relation(fields: [countryId], references: [id], onDelete: Cascade)
+  source              Source?  @relation(fields: [sourceId], references: [id])
+
+  @@index([countryId])
+}
+
+model TaskRun {
+  id         Int      @id @default(autoincrement())
+  taskName   String
+  status     String
+  executedAt DateTime
+  message    String?
+}
+
+enum Metric {
+  AIR
+  AREA
+  CO2
+  EPI
+  FOREST
+}

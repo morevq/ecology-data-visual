@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title><%= title %></title>
+
+<!-- Bootstrap -->
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<!-- Plotly -->
+<script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+
+<style>
+body { background: #f6f6f6; }
+.card { border-radius: 14px; margin-bottom: 40px; }
+canvas { max-height: 420px; }
+.card > div[id] {
+  width: 100%;
+  height: 100%;
+}
+</style>
+</head>
+<body>
+
+<div class="container my-5">
+<h1 class="text-center mb-4"><%= title %></h1>
+
+<!-- AQI Latest -->
+<div class="card p-4 shadow-sm">
+<h2 id="aqiTitle">AQI — </h2>
+<canvas id="airChart2024"></canvas>
+</div>
+
+<!-- Динамика AQI ТОП-20 -->
+<div class="card p-4 shadow-sm">
+<h2>Динамика AQI (ТОП-20 худших стран)</h2>
+<canvas id="airTrendChart"></canvas>
+</div>
+
+<!-- CO₂ ТОП-30 -->
+<div class="card p-4 shadow-sm">
+<h2>Выбросы CO₂ (ТОП-30)</h2>
+<canvas id="co2Chart"></canvas>
+</div>
+
+<!-- Лесной покров heatmap -->
+<div class="card p-4 shadow-sm">
+<h2>Лесной покров (Heatmap)</h2>
+<div id="forestHeatmap" style="height:450px;"></div>
+</div>
+
+<!-- EPI vs AQI -->
+<div class="card p-4 shadow-sm">
+<h2 id="epiAqiTitle">EPI Score vs AQI</h2>
+<div id="epiScatter" style="height:450px;"></div>
+</div>
+
+<!-- CO₂ vs Площадь страны -->
+<div class="card p-4 shadow-sm">
+<h2>CO₂ выбросы vs Площадь страны</h2>
+<div id="co2AreaBubble" style="height:450px;"></div>
+</div>
+
+<!-- Small multiples AQI -->
+<div class="card p-4 shadow-sm">
+<h2>Тренды AQI 2018–2024 (ТОП-12 худших стран)</h2>
+<div id="smallMultiplesAQI" style="height:600px;"></div>
+</div>
+
+<!-- EPI vs CO₂ per capita -->
+<div class="card p-4 shadow-sm">
+<h2>EPI Score vs CO₂ per capita</h2>
+<div id="epiCo2ForestScatter" style="height:500px;"></div>
+</div>
+
+</div>
+
+<script>
+async function loadData() {
+  const sizeFactor = 4;
+
+  // Загружаем данные из API с базовой защитой от ошибок
+  let airDataRaw = [], co2DataRaw = [], forestDataRaw = [], areaDataRaw = [], epiDataRaw = [];
+  try { airDataRaw = await fetch("/api/air").then(r=>r.json()); } catch(e){ console.error('air api error', e); }
+  try { co2DataRaw = await fetch("/api/co2").then(r=>r.json()); } catch(e){ console.error('co2 api error', e); }
+  try { forestDataRaw = await fetch("/api/forest").then(r=>r.json()); } catch(e){ console.error('forest api error', e); }
+  try { areaDataRaw = await fetch("/api/area").then(r=>r.json()); } catch(e){ console.error('area api error', e); }
+  try { epiDataRaw = await fetch("/api/epi").then(r=>r.json()); } catch(e){ console.error('epi api error', e); }
+
+  // Определяем доступные годы по AIR фактически из БД
+  const yearSet = new Set();
+  airDataRaw.forEach(row => { if (typeof row.year === 'number') yearSet.add(row.year); });
+  const yearsNum = Array.from(yearSet).sort((a,b)=>a-b);
+  const years = yearsNum.map(y=>String(y));
+  const latestAQIYear = yearsNum.length ? yearsNum[yearsNum.length-1] : null;
+
+  // Преобразуем данные AIR в формат для визуализации
+  const airByCountry = {};
+  airDataRaw.forEach(row => {
+    const countryName = row.country.name;
+    if (!airByCountry[countryName]) {
+      airByCountry[countryName] = { Country: countryName };
+    }
+    if (row.year) {
+      airByCountry[countryName][`Air_${row.year}`] = row.value ? row.value.toString() : "--";
+    }
+  });
+  const air = Object.values(airByCountry);
+
+  // AQI latest year
+  const airCountries = [], air2024 = [];
+  if (latestAQIYear) {
+    document.getElementById('aqiTitle').textContent = `AQI — ${latestAQIYear}`;
+    air.forEach(r=>{
+      const key = `Air_${latestAQIYear}`;
+      if(r[key] && r[key]!=="--"){ airCountries.push(r.Country); air2024.push(Number(r[key])); }
+    });
+  }
+  new Chart(document.getElementById("airChart2024"), {
+    type:"bar",
+    data:{labels: airCountries, datasets:[{label: latestAQIYear ? `AQI ${latestAQIYear}` : "AQI", data: air2024, backgroundColor:"rgba(75,192,192,0.4)", borderColor:"rgba(75,192,192,1)", borderWidth:1}]}
+  });
+
+  // Динамика ТОП-20
+  const airWithAvg = air.map(r=>{
+    let vals = years.map(y=>r[`Air_${y}`]).filter(v=>v&&v!=="--").map(Number);
+    const avg = vals.length? vals.reduce((a,b)=>a+b)/vals.length : null;
+    return {...r, avg};
+  });
+  const top20 = airWithAvg.filter(r=>r.avg!==null).sort((a,b)=>b.avg-a.avg).slice(0,20);
+  const trendDatasets = top20.map((r,i)=>({
+    label:r.Country,
+    data:years.map(y=>r[`Air_${y}`]==="--"?null:Number(r[`Air_${y}`])),
+    borderColor:`hsl(${i*15},80%,50%)`,
+    tension:0.25,
+    spanGaps:true
+  }));
+  new Chart(document.getElementById("airTrendChart"), {
+    type:"line",
+    data:{labels:years,datasets:trendDatasets},
+    options:{responsive:true}
+  });
+
+  // Преобразуем данные CO2 (по последнему доступному году)
+  const co2YearSet = new Set();
+  co2DataRaw.forEach(row => { if (typeof row.year === 'number') co2YearSet.add(row.year); });
+  const co2Years = Array.from(co2YearSet).sort((a,b)=>a-b);
+  const latestCO2Year = co2Years.length ? co2Years[co2Years.length-1] : null;
+  const co2ByCountry = {};
+  co2DataRaw.forEach(row => {
+    const countryName = row.country.name;
+    if (!latestCO2Year || row.year !== latestCO2Year) return;
+    if (row.year === latestCO2Year) {
+      co2ByCountry[countryName] = {
+        Country: countryName,
+        CO2_emissions_tons_2022: row.co2_emissions_tons ? row.co2_emissions_tons.toString() : "0",
+        Population_2022: row.population ? row.population.toString() : "0"
+      };
+    }
+  });
+  const co2 = Object.values(co2ByCountry);
+  
+  const cleanedCo2 = co2.map(r=>({
+    Country:r.Country, 
+    co2num:Number(r.CO2_emissions_tons_2022.replace(/,/g,"")), 
+    pop:Number(r.Population_2022.replace(/,/g,""))
+  }));
+  const top30co2 = cleanedCo2.filter(r=>!isNaN(r.co2num)).sort((a,b)=>b.co2num-a.co2num).slice(0,30);
+  new Chart(document.getElementById("co2Chart"), {
+    type:"bar",
+    data:{labels:top30co2.map(r=>r.Country), datasets:[{label:"CO₂ (тонн)", data:top30co2.map(r=>r.co2num), backgroundColor:"rgba(255,99,132,0.4)", borderColor:"rgba(255,99,132,1)", borderWidth:1}]},
+    options:{scales:{y:{beginAtZero:true}}}
+  });
+
+  // Преобразуем данные FOREST
+  const forest = forestDataRaw.map(row => ({
+    Country: row.country.name,
+    Forest_area_percent: row.forest_area_percent ? row.forest_area_percent.toString() : "0"
+  }));
+  
+  const fCountries = forest.map(r=>r.Country);
+  const fValues = forest.map(r=>Number(r.Forest_area_percent.replace(",",".")));
+  Plotly.newPlot("forestHeatmap",[{
+    x:fCountries,
+    y:["Forest %"],
+    z:[fValues],
+    type:"heatmap",
+    colorscale:[[0.0,"rgb(180,0,0)"],[0.5,"rgb(255,255,0)"],[1.0,"rgb(0,140,0)"]]
+  }],{margin:{t:30,b:120}, xaxis:{tickangle:-45}, responsive:true});
+
+  // Преобразуем данные AREA
+  const area = areaDataRaw.map(row => ({
+    Country: row.country.name,
+    Sq_Km: row.sq_km ? row.sq_km.toString() : "0"
+  }));
+
+  // Преобразуем данные EPI
+  const epi = epiDataRaw.map(row => ({
+    Country: row.country.name,
+    EPI_Score: row.epi_score ? row.epi_score.toString() : "0"
+  }));
+
+  // EPI vs AQI scatter plot (по последнему году AQI)
+  const epiScatterData = [];
+  air.forEach(r=>{
+    const epiRow = epi.find(e=>e.Country===r.Country);
+    const co2Row = co2.find(c=>c.Country===r.Country);
+    const aqiKey = latestAQIYear ? `Air_${latestAQIYear}` : null;
+    if(epiRow && aqiKey && r[aqiKey] && r[aqiKey]!=="--"){
+      epiScatterData.push({
+        x:Number(epiRow.EPI_Score),
+        y:Number(r[aqiKey]),
+        size: co2Row? Number(co2Row.Population_2022.replace(/,/g,''))/5e7 : 5,
+        country:r.Country
+      });
+    }
+  });
+  if (latestAQIYear) {
+    document.getElementById('epiAqiTitle').textContent = `EPI Score vs AQI ${latestAQIYear}`;
+  }
+  Plotly.newPlot("epiScatter",[{
+    x: epiScatterData.map(d=>d.x),
+    y: epiScatterData.map(d=>d.y),
+    text: epiScatterData.map(d=>d.country),
+    mode:"markers",
+    marker:{size:epiScatterData.map(d=>d.size*sizeFactor), color:"rgba(0,123,255,0.6)"},
+    type:"scatter"
+  }],{xaxis:{title:"EPI Score"}, yaxis:{title:"AQI 2024"}, responsive:true});
+
+  // CO2 vs AREA bubble
+  const co2AreaData = [];
+  top30co2.forEach(r=>{
+    const areaRow = area.find(a=>a.Country===r.Country);
+    if(areaRow){
+      co2AreaData.push({x:Number(areaRow.Sq_Km.replace(/,/g,"")), y:r.co2num, size:r.pop/5e7, country:r.Country});
+    }
+  });
+  Plotly.newPlot("co2AreaBubble",[{
+    x: co2AreaData.map(d=>d.x),
+    y: co2AreaData.map(d=>d.y),
+    text: co2AreaData.map(d=>d.country),
+    mode:"markers",
+    marker:{size:co2AreaData.map(d=>d.size*sizeFactor), color:"rgba(255,153,51,0.6)"},
+    type:"scatter"
+  }],{xaxis:{title:"Площадь страны (Sq_Km)"}, yaxis:{title:"CO₂ выбросы (тонн)"}, responsive:true});
+
+  // Small multiples AQI
+  const airWithAvg2 = air.map(r=>{
+    const vals = years.map(y=>r[`Air_${y}`]).filter(v=>v&&v!=="--").map(Number);
+    return {...r, avg: vals.length ? vals.reduce((a,b)=>a+b)/vals.length : null};
+  });
+  const top12 = airWithAvg2.filter(r=>r.avg!==null).sort((a,b)=>b.avg-a.avg).slice(0,12);
+  const tracesSmall = top12.map(r=>({
+    x: years,
+    y: years.map(y=>r[`Air_${y}`]==="--"?null:Number(r[`Air_${y}`])),
+    name: r.Country,
+    mode:'lines+markers',
+    connectgaps:true
+  }));
+  Plotly.newPlot('smallMultiplesAQI', tracesSmall,{
+    title:'Динамика AQI (2018–2024) для ТОП-12 худших стран',
+    yaxis:{title:'AQI'}, xaxis:{title:'Год'}, responsive:true
+  });
+
+  // EPI vs CO2 per capita scatter
+  const scatterData2 = [];
+  air.forEach(r=>{
+    const epiRow = epi.find(e=>e.Country===r.Country);
+    const co2Row = co2.find(c=>c.Country===r.Country);
+    const forestRow = forest.find(f=>f.Country===r.Country);
+    if(epiRow && co2Row && forestRow && r.Air_2024 && r.Air_2024!=="--"){
+      scatterData2.push({
+        x: Number(epiRow.EPI_Score),
+        y: Number(co2Row.CO2_emissions_tons_2022.replace(/,/g,'')) / Number(co2Row.Population_2022.replace(/,/g,'')),
+        size: Number(forestRow.Forest_area_percent),
+        color: Number(r.Air_2024),
+        country: r.Country
+      });
+    }
+  });
+  Plotly.newPlot('epiCo2ForestScatter',[{
+    x: scatterData2.map(d=>d.x),
+    y: scatterData2.map(d=>d.y),
+    text: scatterData2.map(d=>d.country),
+    mode:'markers',
+    marker:{
+      size: scatterData2.map(d=>d.size*sizeFactor/8),
+      color: scatterData2.map(d=>d.color),
+      colorscale:'Viridis',
+      colorbar:{title:'AQI 2024'}
+    },
+    type:'scatter'
+  }],{
+    xaxis:{title:'EPI Score'},
+    yaxis:{title:'CO₂ на душу населения (тонн/чел)'},
+    title:'EPI vs CO₂ per capita, размер маркера = лесной покров, цвет = AQI',
+    responsive:true
+  });
+
+  // Перерисовываем графики при изменении размера окна
+  window.addEventListener('resize', () => {
+    const plotlyIds = ['forestHeatmap', 'epiScatter', 'co2AreaBubble', 'smallMultiplesAQI', 'epiCo2ForestScatter'];
+    plotlyIds.forEach(id => {
+      if (document.getElementById(id)) {
+        Plotly.Plots.resize(id);
+      }
+    });
+  });
+
+}
+loadData();
+</script>
+
+</body>
+</html>
