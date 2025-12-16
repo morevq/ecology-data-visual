@@ -35,12 +35,6 @@ canvas { max-height: 420px; }
 <canvas id="airChart2024"></canvas>
 </div>
 
-<!-- Динамика AQI ТОП-20 -->
-<div class="card p-4 shadow-sm">
-<h2>Динамика AQI (ТОП-20 худших стран)</h2>
-<canvas id="airTrendChart"></canvas>
-</div>
-
 <!-- CO₂ ТОП-30 -->
 <div class="card p-4 shadow-sm">
 <h2>Выбросы CO₂ (ТОП-30)</h2>
@@ -139,11 +133,7 @@ async function loadData() {
     tension:0.25,
     spanGaps:true
   }));
-  new Chart(document.getElementById("airTrendChart"), {
-    type:"line",
-    data:{labels:years,datasets:trendDatasets},
-    options:{responsive:true}
-  });
+
 
   // Преобразуем данные CO2 (по последнему доступному году)
   const co2YearSet = new Set();
