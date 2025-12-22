@@ -15,6 +15,12 @@ async function logTask(taskName, status, message = "") {
   });
 }
 
+// Проверяем, есть ли уже такая запись
+async function recordExists(model, where) {
+  const found = await model.findFirst({ where, select: { id: true } });
+  return Boolean(found);
+}
+
 // Чтение CSV
 async function readCsv(fileName) {
   const content = await fs.readFile(path.join(dataDir, fileName), "utf-8");
@@ -37,6 +43,13 @@ export async function importAirCsv() {
       for (const yearCol of yearCols) {
         const year = parseInt(yearCol.replace("Air_", ""));
         const value = row[yearCol] === "--" ? null : parseFloat(row[yearCol]);
+
+        const exists = await recordExists(prisma.airData, {
+          year,
+          value,
+          country: { name: row.Country },
+        });
+        if (exists) continue;
 
         await prisma.airData.create({
           data: {
@@ -66,6 +79,17 @@ export async function importCO2Csv() {
 
   try {
     for (const row of rows) {
+      const exists = await recordExists(prisma.cO2Data, {
+        year: 2022,
+        co2_emissions_tons: parseFloat(row.CO2_emissions_tons_2022.replace(/,/g, "")) || null,
+        one_year_change: row.One_Year_Change || null,
+        per_capita: parseFloat(row.Per_Capita.replace(/,/g, "")) || null,
+        share_of_world: row.Share_of_World || null,
+        population: parseFloat(row.Population_2022.replace(/,/g, "")) || null,
+        country: { name: row.Country },
+      });
+      if (exists) continue;
+
       await prisma.cO2Data.create({
         data: {
           year: 2022,
@@ -97,6 +121,14 @@ export async function importAreaCsv() {
 
   try {
     for (const row of rows) {
+      const exists = await recordExists(prisma.areaData, {
+        rank: parseInt(row.Rank) || null,
+        sq_km: parseFloat(row.Sq_Km.replace(/,/g, "")) || null,
+        date_of_info: row.Date_of_Information || null,
+        country: { name: row.Country },
+      });
+      if (exists) continue;
+
       await prisma.areaData.create({
         data: {
           rank: parseInt(row.Rank) || null,
@@ -125,6 +157,14 @@ export async function importForestCsv() {
 
   try {
     for (const row of rows) {
+      const exists = await recordExists(prisma.forestData, {
+        forest_area_percent: parseFloat(row.Forest_area_percent) || null,
+        global_rank: parseInt(row.Global_rank) || null,
+        available_data: row.Available_data || null,
+        country: { name: row.Country },
+      });
+      if (exists) continue;
+
       await prisma.forestData.create({
         data: {
           forest_area_percent: parseFloat(row.Forest_area_percent) || null,
@@ -153,6 +193,14 @@ export async function importEpiCsv() {
 
   try {
     for (const row of rows) {
+      const exists = await recordExists(prisma.ePIData, {
+        rank: parseInt(row.Rank) || null,
+        epi_score: parseFloat(row.EPI_Score) || null,
+        ten_year_change: row.Ten_Year_Change || null,
+        country: { name: row.Country },
+      });
+      if (exists) continue;
+
       await prisma.ePIData.create({
         data: {
           rank: parseInt(row.Rank) || null,
